@@ -59,6 +59,7 @@
   </a>
   <nav class="nav__links" aria-label="Разделы">
     <a href="#method">Метод</a>
+    <a href="#quiz" aria-haspopup="dialog">Пройти тест</a>
     <a href="#masters">Мастера</a>
     <a href="#results">Работы</a>
     <a href="#prices">Цены</a>
@@ -72,6 +73,7 @@
 <div class="menu" id="site-menu" data-menu data-lenis-prevent aria-hidden="true" inert>
   <nav class="menu__links">
     <a href="#method"><i>01</i>Метод</a>
+    <a href="#quiz" aria-haspopup="dialog"><i>02</i>Пройти тест</a>
     <a href="#masters"><i>04</i>Мастера</a>
     <a href="#results"><i>06</i>Работы</a>
     <a href="#prices"><i>07</i>Цены</a>
@@ -107,6 +109,7 @@
     <nav class="hero__navigation" aria-labelledby="quick-navigation-title">
       <p id="quick-navigation-title">Быстрая навигация</p>
       <ul>
+        <li><a class="quiz-link" href="#quiz">Подобрать метод ↗</a></li>
         <li><a href="#prices">Цены</a></li>
         <li><a href="#masters">Мастера</a></li>
         <li><a href="#results">До и после</a></li>
@@ -184,8 +187,22 @@
       <div class="ctable__row" role="row"><span role="rowheader">Ощущения</span><span class="mid" role="cell">Чувствительнее&nbsp;— выручает анестезирующий крем</span><span class="yes" role="cell">Менее болезненно</span></div>
     </div>
     <p class="note rv">Если вы уже проходите курс удаления волос, обсудите с мастером, когда можно начать процедуру для той же зоны.</p>
+    <aside class="quiz-banner">
+      <div>
+        <p class="eyebrow">8 вопросов · 2 минуты</p>
+        <h3 class="h3">Какой способ удаления волос<br/>подойдёт <em>именно вам?</em></h3>
+      </div>
+      <a class="btn btn--light" href="#quiz">Пройти тест <span aria-hidden="true">↗</span></a>
+    </aside>
   </div>
 </section>
+
+<dialog class="quiz" aria-labelledby="quiz-title" data-lenis-prevent>
+  <div class="quiz-wrap">
+    <button class="sheet__x" type="button" data-close aria-label="Закрыть тест">×</button>
+    <div class="quiz-stage"></div>
+  </div>
+</dialog>
 
 <!-- ============ PROTOCOL / WHY US ============ -->
 <section class="protocol" id="safety">
@@ -869,7 +886,7 @@
   <div class="foot__big" aria-hidden="true">Epil_master</div>
   <div class="foot__row">
     <p>© 2026 Студия удаления волос Epil_master<br/>ИП Вострикова Наталия Павловна · ИНН 664605265928</p>
-    <p><a href="https://taplink.cc/epil_master/p/1018188/" target="_blank" rel="noopener">Договор публичной оферты</a><br/><a href="https://taplink.cc/epil_master/p/10181b8/" target="_blank" rel="noopener">Оферта на бронирование времени</a></p>
+    <p><a href="./privacy.html" target="_blank" rel="noopener">Обработка персональных данных</a><br/><a href="https://taplink.cc/epil_master/p/1018188/" target="_blank" rel="noopener">Договор публичной оферты</a><br/><a href="https://taplink.cc/epil_master/p/10181b8/" target="_blank" rel="noopener">Оферта на бронирование времени</a></p>
     <p class="foot__fine">Имеются противопоказания, необходима консультация специалиста.</p>
   </div>
 </footer>

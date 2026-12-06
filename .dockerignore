@@ -1,0 +1,6 @@
+**
+!server/
+!server/package*.json
+!server/app.js
+!src/
+!src/quiz-model.js

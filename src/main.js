@@ -4,6 +4,7 @@ import '@fontsource-variable/onest/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import 'lenis/dist/lenis.css';
 import './style.css';
+import { initQuiz } from './quiz.js';
 
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -42,11 +43,19 @@ const goTo = (target) => {
 const threads = initThreads($('.hero__threads'), { reduced });
 const introState = { v: 0 };
 
+const openQuiz = initQuiz(lenis);
+const autoQuiz = !location.hash || location.hash === '#top';
+
 /* ---------------- preloader + intro ---------------- */
 function intro() {
   const pre = $('.preloader');
-  if (reduced) {
+  function finishPreloader() {
+    if (!pre.isConnected) return;
     pre.remove();
+    if (autoQuiz && (!location.hash || location.hash === '#top')) openQuiz();
+  }
+  if (reduced) {
+    finishPreloader();
     threads.setIntro(1);
     return;
   }
@@ -67,7 +76,7 @@ function intro() {
     .to([vane, quill], { opacity: 0, duration: 0.3 }, '<')
     .to('.preloader__word', { opacity: 1, y: 0, duration: 0.4 }, '<')
     .to(pre, { yPercent: -100, duration: 0.9, ease: 'power4.inOut' }, '+=0.15')
-    .add(() => pre.remove())
+    .add(finishPreloader)
     .from('.hero__title .ln > span', { yPercent: 115, rotate: 3, duration: 1.15, stagger: 0.09, ease: 'power4.out' }, '-=0.45')
     .to(introState, { v: 1, duration: 1.8, ease: 'power2.inOut', onUpdate: () => threads.setIntro(introState.v) }, '<')
     .from('.hero__eyebrow, .hero__lead, .hero__cta', { opacity: 0, y: 24, duration: 0.9, stagger: 0.08 }, '-=1.2')
@@ -75,7 +84,7 @@ function intro() {
     .from('.hero__meta > div', { opacity: 0, y: 20, duration: 0.8, stagger: 0.08 }, '-=0.8')
     .from('.nav', { opacity: 0, duration: 0.8 }, '-=1');
   // safety: never trap the user behind the preloader
-  setTimeout(() => { if (document.body.contains(pre)) { pre.remove(); threads.setIntro(1); } }, 4500);
+  setTimeout(() => { if (pre.isConnected) { finishPreloader(); threads.setIntro(1); } }, 4500);
 }
 intro();
 
@@ -152,6 +161,10 @@ matchMedia('(max-width: 1180px)').addEventListener('change', ({ matches }) => {
 $$('a[href^="#"]').forEach((a) => {
   a.addEventListener('click', (e) => {
     const id = a.getAttribute('href');
+    if (id === '#quiz') {
+      if (!menu.inert) setMenu(false);
+      return;
+    }
     const t = id === '#top' ? 0 : $(id);
     if (t === null) return;
     e.preventDefault();
