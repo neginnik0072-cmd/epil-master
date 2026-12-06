@@ -8,6 +8,7 @@ import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
+import { TOTP } from 'otpauth'
 const cwd = fileURLToPath(new URL('.', import.meta.url))
 const password = () => randomBytes(24).toString('hex')
 test(
@@ -120,5 +121,42 @@ test(
     )
     assert.equal(await (await get('/')).text(), original)
     assert.equal((await fetch(origin + photo.url)).status, 404)
+    const beforeEnrollment = cookie
+    const setupResponse = await api('mfa/setup', { currentPassword: credentials.password })
+    assert.equal(setupResponse.status, 200)
+    const setup = await setupResponse.json()
+    assert.match(setup.qr, /^data:image\/png;base64,/)
+    const factor = new TOTP({ secret: setup.secret })
+    const earlierCode = factor.generate({ timestamp: Date.now() - 30000 })
+    const enrollment = await api('mfa/confirm', { code: earlierCode })
+    assert.equal(enrollment.status, 200)
+    const { recoveryCodes } = await enrollment.json()
+    assert.equal(new Set(recoveryCodes).size, 10)
+    cookie = beforeEnrollment
+    assert.equal((await get('/admin/api/state')).status, 401)
+    await stop()
+    await start()
+    async function challenge() {
+      const response = await api('login', credentials)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('set-cookie'), null)
+      assert.equal((await get('/admin/api/state')).status, 401)
+      return (await response.json()).challenge
+    }
+    let token = await challenge()
+    assert.equal((await api('login-factor', { challenge: token, code: 'bad' })).status, 400)
+    const code = factor.generate()
+    const verified = await api('login-factor', { challenge: token, code })
+    assert.equal(verified.status, 200)
+    cookie = verified.headers.get('set-cookie').split(';')[0]
+    assert.equal((await state()).mfaEnabled, true)
+    await api('logout')
+    token = await challenge()
+    assert.equal((await api('login-factor', { challenge: token, code })).status, 400)
+    const recovered = await api('login-factor', { challenge: token, code: recoveryCodes[0] })
+    assert.equal(recovered.status, 200)
+    token = await challenge()
+    assert.equal((await api('login-factor', { challenge: token, code: recoveryCodes[0] })).status, 400)
+    assert.equal((await api('login-factor', { challenge: token, code: recoveryCodes[1] })).status, 200)
   },
 )

@@ -5,6 +5,7 @@ import { join, extname } from 'node:path'
 import sharp from 'sharp'
 import { connect, dbdir, media, site } from './db.js'
 import { validate, render, digest } from './render.js'
+import { openMfa } from './mfa.js'
 
 const origin = new URL(process.env.SITE_ORIGIN || 'http://127.0.0.1:4328').origin
 const secure = origin.startsWith('https:')
@@ -12,13 +13,16 @@ if (!secure && !origin.startsWith('http://127.0.0.1:')) throw Error('CMS require
 const cookie = secure ? '__Host-epil' : 'epil-local'
 const ttl = 8 * 3600
 const sessions = new Map(),
-  limits = new Map()
+  limits = new Map(),
+  challenges = new Map()
 setInterval(() => {
   const now = Date.now()
   for (const [key, s] of sessions) if (s.expires <= now) sessions.delete(key)
   for (const [key, s] of limits) if (s.until <= now) limits.delete(key)
+  for (const [key, s] of challenges) if (s.expires <= now) challenges.delete(key)
 }, 60000).unref()
 const cms = await connect()
+const mfa = await openMfa(dbdir)
 // Daily local recovery point before the first editorial write. Uploads are immutable.
 async function recoveryPoint() {
   const dir = join(dbdir, 'backups')
@@ -101,6 +105,12 @@ function credentials(res, value) {
       (secure ? '; Secure' : ''),
   )
 }
+function signIn(res, previous) {
+  const token = randomBytes(32).toString('hex')
+  sessions.delete(previous)
+  sessions.set(token, { expires: Date.now() + ttl * 1000 })
+  credentials(res, token)
+}
 async function authenticate(email, password) {
   if (
     typeof email !== 'string' ||
@@ -149,7 +159,8 @@ async function handle(req, res) {
     .split(/;\s*/)
     .find((v) => v.startsWith(cookie + '='))
     ?.slice(cookie.length + 1)
-  const auth = sessions.get(sid)?.expires > Date.now()
+  const session = sessions.get(sid)
+  const auth = session?.expires > Date.now()
   if (get) {
     if (path === '/admin/api/state') {
       if (!auth) return msg(res, 401, expired)
@@ -158,6 +169,7 @@ async function handle(req, res) {
         library: await images(),
         revisions: await versions(),
         publishedId: live.id,
+        mfaEnabled: mfa.enabled(),
       })
     }
     let file = staticFiles.get(path)
@@ -176,7 +188,7 @@ async function handle(req, res) {
   }
   if (req.method !== 'POST' || req.headers.origin !== origin || req.headers['x-epil-admin'] !== '1')
     return msg(res, 403, 'Запрос отклонён')
-  const login = path === '/admin/api/login',
+  const login = path === '/admin/api/login' || path === '/admin/api/login-factor',
     upload = path === '/admin/api/photo'
   if (!auth && !login) return msg(res, 401, expired)
   const ip = String(req.headers['x-epil-address'] || req.socket.remoteAddress).slice(0, 80)
@@ -191,16 +203,33 @@ async function handle(req, res) {
   }
   const raw = Buffer.concat(chunks)
   const body = upload ? null : JSON.parse(raw.toString() || '{}')
-  if (login) {
+  if (path === '/admin/api/login') {
     if (!(await authenticate(body.email, body.password)))
       return msg(res, 401, 'Проверьте почту и пароль. После нескольких ошибок вход блокируется на 10 минут.')
-    const token = randomBytes(32).toString('hex')
-    sessions.delete(sid)
-    sessions.set(token, { expires: Date.now() + ttl * 1000 })
-    credentials(res, token)
+    if (mfa.enabled()) {
+      const challenge = randomBytes(32).toString('hex')
+      challenges.set(challenge, { expires: Date.now() + 5 * 60000, attempts: 0 })
+      return json({ challenge })
+    }
+    signIn(res, sid)
     return json({ ok: true })
   }
-  if (!sessions.has(sid)) return msg(res, 401, expired)
+  if (path === '/admin/api/login-factor') {
+    const challenge = challenges.get(body.challenge)
+    if (!challenge || challenge.expires <= Date.now()) return msg(res, 401, 'Время входа истекло. Введите пароль снова.')
+    challenge.attempts++
+    if (!mfa.verify(body.code)) {
+      if (challenge.attempts >= 5) {
+        challenges.delete(body.challenge)
+        return msg(res, 401, 'Попытки исчерпаны. Введите пароль снова.')
+      }
+      return msg(res, 400, 'Код не подошёл. Проверьте код или дождитесь следующего.')
+    }
+    challenges.delete(body.challenge)
+    signIn(res, sid)
+    return json({ ok: true })
+  }
+  if (sessions.get(sid)?.expires <= Date.now() || !sessions.has(sid)) return msg(res, 401, expired)
   if (path === '/admin/api/logout') {
     sessions.delete(sid)
     credentials(res, '')
@@ -233,6 +262,30 @@ async function handle(req, res) {
   if (writing) return msg(res, 409, 'Сохранение уже выполняется.')
   writing = true
   try {
+    if (path === '/admin/api/mfa/setup') {
+      if (!allow('change-factor', 8, 600000)) return msg(res, 429, retry)
+      if (!(await authenticate(owner.email, body.currentPassword))) return msg(res, 400, 'Текущий пароль не подошёл.')
+      if (!sessions.has(sid)) return msg(res, 401, expired)
+      if (mfa.enabled() && !mfa.verify(body.currentCode)) return msg(res, 400, 'Текущий код не подошёл.')
+      const setup = await mfa.createSetup(owner.email)
+      if (!sessions.has(sid)) return msg(res, 401, expired)
+      session.factorSetup = { secret: setup.secret, expires: Date.now() + 10 * 60000, attempts: 0 }
+      return json(setup)
+    }
+    if (path === '/admin/api/mfa/confirm') {
+      const setup = session.factorSetup
+      if (!setup || setup.expires <= Date.now() || setup.attempts >= 8) {
+        delete session.factorSetup
+        return msg(res, 409, 'Настройка истекла. Откройте её заново.')
+      }
+      setup.attempts++
+      const recoveryCodes = mfa.activate(setup.secret, body.code)
+      if (!recoveryCodes) return msg(res, 400, 'Код из приложения не подошёл.')
+      sessions.clear()
+      challenges.clear()
+      signIn(res, sid)
+      return json({ recoveryCodes })
+    }
     if (path === '/admin/api/account') {
       if (
         typeof body.password !== 'string' ||
@@ -245,12 +298,15 @@ async function handle(req, res) {
         return msg(res, 400, 'Проверьте почту и укажите новый пароль от 14 до 128 символов.')
       if (!(await authenticate(owner.email, body.currentPassword)))
         return msg(res, 400, 'Текущий пароль не подошёл.')
+      if (!sessions.has(sid)) return msg(res, 401, expired)
+      if (mfa.enabled() && !mfa.verify(body.code)) return msg(res, 400, 'Код второго фактора не подошёл.')
       owner = await cms.update({
         collection: 'owners',
         id: owner.id,
         data: { email: body.email.trim().toLowerCase(), password: body.password },
       })
       sessions.clear()
+      challenges.clear()
       credentials(res, '')
       return json({ ok: true })
     }

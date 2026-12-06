@@ -1259,6 +1259,24 @@ input[type='checkbox'] {
   margin-top: 5px;
   width: 100%;
 }
+.factorQr {
+  width: min(100%, 256px);
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.factorCodes {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 22px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#factorConfirm details code {
+  display: block;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
 .upload {
   position: relative;
 }

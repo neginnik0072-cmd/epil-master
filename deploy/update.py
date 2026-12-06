@@ -26,7 +26,7 @@ COMPOSE = ['docker', 'compose', '-p', 'epil-master', '-f', str(APP / 'server/com
 BACKEND = ['server/app.js', 'server/package.json', 'server/package-lock.json', 'src/quiz-model.js']
 IMAGE = 'epil-master-epil-quiz'
 CMS = ['cms/' + name for name in (
-    'server.js', 'render.js', 'seed.js', 'questions.js', 'package.json', 'package-lock.json',
+    'server.js', 'render.js', 'seed.js', 'questions.js', 'mfa.js', 'package.json', 'package-lock.json',
     'ui/app.js', 'ui/admin.css', 'ui/index.html')]
 CMS_IMAGE = 'epil-master-cms'
 
