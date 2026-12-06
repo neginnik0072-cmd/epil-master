@@ -3,6 +3,7 @@ import { gsap } from 'gsap';
 const fmt = (n) => Math.round(n).toLocaleString('ru-RU').replace(/,/g, ' ');
 
 export function initCalc(form, { reduced = false, onLayoutChange } = {}) {
+  form.addEventListener('submit', event => event.preventDefault());
   const panel = form.closest('[role="tabpanel"]');
   const priceLists = [...panel.querySelectorAll('[data-branch-prices]')];
   const bookingLinks = panel.querySelectorAll('[data-book-for]');
