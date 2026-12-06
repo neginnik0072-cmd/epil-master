@@ -224,6 +224,11 @@ def publish(sha, src, dist, backup):
 
 
 def main():
+    # The systemd sandbox protects /root. Keep Compose and Buildx state project-local.
+    docker_config = DEPLOY / 'docker-config'
+    docker_config.mkdir(mode=0o700, exist_ok=True)
+    os.environ['DOCKER_CONFIG'] = str(docker_config)
+    os.environ['BUILDX_CONFIG'] = str(docker_config / 'buildx')
     with (DEPLOY / 'lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         sha = head()
