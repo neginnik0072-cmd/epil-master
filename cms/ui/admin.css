@@ -618,10 +618,11 @@ header {
   gap: 20px;
 }
 .cards article {
+  display: flex;
+  flex-direction: column;
   border-radius: 18px;
   background: var(--white);
   overflow: hidden;
-  position: relative;
   border: 1px solid var(--line);
 }
 
@@ -662,18 +663,7 @@ header {
   object-position: 50% 23%;
 }
 .cards .record div {
-  padding: 18px 46px 21px 18px;
-}
-.cards .record > svg:last-child {
-  position: absolute;
-  bottom: 29px;
-  right: 18px;
-}
-.cards .trash {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  background: var(--white);
+  padding: 18px 18px 21px;
 }
 .catalog article {
   display: flex;
@@ -1001,21 +991,12 @@ input[type='checkbox'] {
   .cards .record div {
     padding: 12px;
   }
-  .cards .record > svg:last-child {
-    display: none;
-  }
   .record strong {
     font-size: 14px;
   }
 
   .cards .record img {
     aspect-ratio: 0.82;
-  }
-  .cards .trash {
-    right: 5px;
-    top: 5px;
-    width: 30px;
-    height: 30px;
   }
   .catalog .record {
     gap: 8px;
@@ -1202,11 +1183,8 @@ input[type='checkbox'] {
   padding: 5px 12px;
   border-top: 1px solid var(--line);
 }
-.cards .recordTools .trash {
-  position: static;
-  background: none;
-  width: 35px;
-  height: 35px;
+.cards .recordTools .editRecord {
+  margin-inline-start: auto;
 }
 .cards .recordTools .trash:hover {
   color: #9a483d;
@@ -1344,9 +1322,17 @@ input[type='checkbox'] {
   .rowPlaceholder {
     width: 31px;
   }
+  .cards .recordTools {
+    padding-inline: 8px;
+  }
   .catalog .recordTools {
     flex-direction: column;
     gap: 0;
+  }
+}
+@media (max-width: 380px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 450px) {

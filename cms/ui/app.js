@@ -370,11 +370,12 @@ function catalog(key) {
           ${cards ? (item.photo ? img(item.photo) : `<span class="recordPlaceholder">${icon('image-plus', 36)}</span>`)
             : `<small>${String(index + 1).padStart(2, '0')}</small>`}
           <div><strong>${h(item.title)}</strong>${descriptor ? `<small>${h(descriptor)}</small>` : ''}</div>
-          ${price ? `<b>${h(price)}</b>` : ''}${icon('pencil', 17)}
+          ${price ? `<b>${h(price)}</b>` : ''}${cards ? '' : icon('pencil', 17)}
         </button>
         ${fixed ? '' : `<div class="recordTools">
           ${tiny('record-up:' + identifier, 'Переместить выше', 'arrow-up', '', index === 0 ? 'disabled' : '')}
           ${tiny('record-down:' + identifier, 'Переместить ниже', 'arrow-down', '', index === section.items.length - 1 ? 'disabled' : '')}
+          ${cards ? tiny('item:' + identifier, 'Редактировать запись', 'pencil', 'editRecord') : ''}
           ${tiny('remove:' + identifier, 'Удалить запись', 'trash-2', 'trash')}
         </div>`}
       </article>`
