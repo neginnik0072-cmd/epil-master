@@ -18,6 +18,8 @@ const urls = new Set(['booking', 'telegram', 'max', 'vk'])
 let data
 let base
 let revisions = []
+let auditEvents
+let auditError = ''
 let library = []
 let email
 let publishedId
@@ -63,6 +65,7 @@ const glyph = {
   quiz: 'list-checks',
   seo: 'search',
   history: 'history',
+  audit: 'clipboard-list',
 }
 const navNames = {
   home: 'Страница сайта',
@@ -76,6 +79,7 @@ const navNames = {
   contacts: 'Контакты',
   seo: 'Поиск и SEO',
   history: 'История версий',
+  audit: 'Журнал действий',
 }
 const labels = {
   title: 'Заголовок',
@@ -273,7 +277,7 @@ function sidebar() {
     ${tiny('menu', 'Закрыть меню', 'x', 'mobile')}
     <nav aria-label="Редактор сайта">
       <p class="micro">Содержание</p>${nav(['home', 'masters', 'prices', 'studio', 'results', 'promo', 'faq'])}
-      <p class="micro">Настройки</p>${nav(['quiz', 'contacts', 'seo', 'history'])}
+      <p class="micro">Настройки</p>${nav(['quiz', 'contacts', 'seo', 'history', 'audit'])}
       ${action('factor', 'Двухфакторный вход', 'shield-check')}
     </nav>
     <div class="identity">
@@ -436,9 +440,49 @@ function historyView() {
     </div>`).join('')}</div>`
 }
 
+function auditView() {
+  const labels = {
+    login_ok: 'Вход в админку',
+    login_denied: 'Неудачная попытка входа',
+    password_changed: 'Пароль изменён',
+    published: 'Версия опубликована',
+  }
+  const title = heading('Журнал действий', action('refresh-audit', 'Обновить', 'refresh-cw', 'outline'),
+    'Последние 100 событий за 90 дней. Время Тюмени.')
+  if (auditError) return title + `<p class="formError" role="alert">${h(auditError)}</p>`
+  if (auditEvents === undefined) return title + '<p role="status">Загружаем журнал…</p>'
+  if (!auditEvents.length) return title + '<p>Записей пока нет.</p>'
+  return title + `<div class="rows history">${auditEvents.map(event => {
+    const time = new Intl.DateTimeFormat('ru-RU', {
+      timeZone: 'Asia/Yekaterinburg', dateStyle: 'medium', timeStyle: 'medium',
+    }).format(event.created)
+    return `<div class="line"><div><b>${h(labels[event.kind] ?? 'Событие')}${event.kind === 'published' ? ' №' + h(event.revision) : ''}</b>
+      <small>${h(time)}</small></div></div>`
+  }).join('')}</div>`
+}
+
+async function loadAudit() {
+  auditEvents = undefined
+  auditError = ''
+  render()
+  try {
+    const data = await request('audit')
+    if (view === 'audit' && email) {
+      auditEvents = data.events
+      render()
+    }
+  } catch (error) {
+    if (view === 'audit' && !handleExpired(error)) {
+      auditError = error.message
+      render()
+    }
+  }
+}
+
 function render() {
   if (!email || !data) return
-  const content = view === 'home' ? homeView() : view === 'history' ? historyView() : catalog(view)
+  const content = view === 'home' ? homeView() : view === 'history' ? historyView()
+    : view === 'audit' ? auditView() : catalog(view)
   app.innerHTML = `${sidebar()}<main>${top()}<div class="workspace">
     ${conflict ? `<div class="conflict" role="status"><p>На сервере появилась более новая версия. Текущие правки можно просмотреть. Для сохранения откройте актуальную версию.</p>
       ${action('reload', 'Открыть актуальную версию', 'rotate-ccw', 'outline')}</div>` : ''}
@@ -882,7 +926,8 @@ async function logout() {
 
 function navigate(key) {
   view = key
-  render()
+  if (view === 'audit') void loadAudit()
+  else render()
   window.scrollTo(0, 0)
 }
 
@@ -898,6 +943,9 @@ document.addEventListener('click', (event) => {
       break
     case 'nav':
       navigate(key)
+      break
+    case 'refresh-audit':
+      void loadAudit()
       break
     case 'select':
       selected = key

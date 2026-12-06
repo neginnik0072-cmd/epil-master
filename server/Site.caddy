@@ -7,6 +7,9 @@
     root * /site/current
     @publicHTML path / /index.html /privacy.html /consent.html
     header @publicHTML Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
+    handle /healthz/mail {
+        reverse_proxy epil-quiz:8080
+    }
     @editor path /admin /admin/* /photos/*
     handle @editor {
         request_body {
