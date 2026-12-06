@@ -21,6 +21,8 @@ let revisions = []
 let library = []
 let email
 let publishedId
+let mfaEnabled = false
+let confirmingFactor = false
 let view = 'home'
 let selected = 'hero'
 let phone = false
@@ -183,10 +185,16 @@ function showLogin(message = '', hint = email) {
     const err = form.querySelector('.formError')
     showError(err, '')
     try {
-      await request('login', {
-        email: form.elements.email.value.trim(),
+      const loginEmail = form.elements.email.value.trim()
+      const result = await request('login', {
+        email: loginEmail,
         password: form.elements.password.value,
       })
+      if (result.challenge) {
+        form.elements.password.value = ''
+        showSecondFactor(result.challenge, loginEmail, savedChanges)
+        return
+      }
       await loadState(savedChanges)
     } catch (error) {
       showError(err, error.message)
@@ -199,6 +207,36 @@ function showLogin(message = '', hint = email) {
   form.elements[hint ? 'password' : 'email'].focus()
 }
 
+function showSecondFactor(challenge, loginEmail, savedChanges) {
+  app.innerHTML = `<div class="auth"><section class="authCard" aria-labelledby="factor-title">
+    <div class="logo">${logo}</div>
+    <h1 id="factor-title">Код входа</h1>
+    <form id="factorForm">
+      <label>Код из приложения или резервный код<input name="code" autocomplete="one-time-code" maxlength="32" required></label>
+      <p class="formError" role="alert"></p>
+      <button class="solid" type="submit">Подтвердить вход</button>
+      <button type="button" class="plain">Назад к паролю</button>
+    </form>
+  </section></div>`
+  const form = $('#factorForm')
+  form.querySelector('button[type=button]').onclick = () => showLogin('', loginEmail)
+  form.elements.code.focus()
+  form.onsubmit = async event => {
+    event.preventDefault()
+    const submit = form.querySelector('[type=submit]')
+    submit.disabled = true
+    try {
+      await request('login-factor', {challenge, code: form.elements.code.value.trim()})
+      await loadState(savedChanges)
+    } catch (error) {
+      if (error.status === 401) showLogin(error.message, loginEmail)
+      else showError(form.querySelector('.formError'), error.message)
+    } finally {
+      submit.disabled = false
+    }
+  }
+}
+
 async function loadState(keepChanges = false) {
   const state = await request('state')
   if (!state.revisions?.length) throw new Error('Не найдена первая версия сайта.')
@@ -206,6 +244,7 @@ async function loadState(keepChanges = false) {
   revisions = state.revisions
   library = state.library
   publishedId = state.publishedId
+  mfaEnabled = state.mfaEnabled === true
   if (keepChanges && dirty()) {
     conflict = revisions[0].id !== base.id
   } else {
@@ -235,6 +274,7 @@ function sidebar() {
     <nav aria-label="Редактор сайта">
       <p class="micro">Содержание</p>${nav(['home', 'masters', 'prices', 'studio', 'results', 'promo', 'faq'])}
       <p class="micro">Настройки</p>${nav(['quiz', 'contacts', 'seo', 'history'])}
+      ${action('factor', 'Двухфакторный вход', 'shield-check')}
     </nav>
     <div class="identity">
       <div class="accountLabel"><small>Владелец</small><span title="${h(email)}">${h(email)}</span></div>
@@ -721,6 +761,7 @@ function account() {
       <label>Текущий пароль<input type="password" name="currentPassword" autocomplete="current-password" required></label>
       <label>Новый пароль<input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="128" aria-describedby="password-length" required>
         <small id="password-length">Не менее 14 символов</small></label>
+      ${mfaEnabled ? '<label>Код из приложения или резервный код<input name="code" autocomplete="one-time-code" maxlength="32" required></label>' : ''}
       <p class="formNote">После сохранения войдите с новыми данными.</p>
       <p class="formError" role="alert"></p>
       </div><footer>${action('close', 'Отмена')}<button class="solid" type="submit">Сохранить и выйти</button></footer></form>`)
@@ -737,6 +778,7 @@ function account() {
         email: updatedEmail,
         currentPassword: form.elements.currentPassword.value,
         password: form.elements.password.value,
+        code: form.elements.code?.value.trim(),
       })
       showLogin('Данные для входа обновлены.', updatedEmail)
     } catch (failure) {
@@ -747,6 +789,75 @@ function account() {
     }
   }
 }
+
+function setupFactor() {
+  const heading = mfaEnabled ? 'Заменить приложение' : 'Подключить второй фактор'
+  openModal(panel, cap(panel, 'Двухфакторный вход') + `<form id="factorSetup">
+    <div class="formBody">
+      <p>${mfaEnabled ? 'Двухфакторный вход включён.' : 'Подключите приложение-аутентификатор. При входе понадобится пароль и одноразовый код.'}</p>
+      <label>Текущий пароль<input name="password" type="password" autocomplete="current-password" required></label>
+      ${mfaEnabled ? '<label>Текущий код или резервный код<input name="code" maxlength="32" required></label>' : ''}
+      <p class="formError" role="alert"></p>
+    </div><footer>${action('close', 'Отмена')}<button class="solid" type="submit">${heading}</button></footer>
+  </form>`)
+  const form = $('#factorSetup')
+  form.onsubmit = async event => {
+    event.preventDefault()
+    const submit = form.querySelector('[type=submit]')
+    submit.disabled = true
+    try {
+      const setup = await request('mfa/setup', {currentPassword:form.elements.password.value, currentCode:form.elements.code?.value.trim()})
+      if (!panel.open || !panel.contains(form)) return
+      confirmFactor(setup)
+    } catch (error) {
+      if (!handleExpired(error)) showError(form.querySelector('.formError'), error.message)
+    } finally {
+      submit.disabled = false
+      form.elements.password.value = ''
+    }
+  }
+}
+
+function confirmFactor(setup) {
+  openModal(panel, cap(panel, 'Добавьте сайт в приложение') + `<form id="factorConfirm">
+    <div class="formBody">
+      <p>Отсканируйте QR-код приложением-аутентификатором или введите ключ вручную. Затем введите код из приложения.</p>
+      <img class="factorQr" alt="QR-код для настройки входа" src="${h(setup.qr)}">
+      <details><summary>Показать ключ для ручного ввода</summary><code>${h(setup.secret)}</code></details>
+      <label>Шестизначный код<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p class="formError" role="alert"></p>
+    </div><footer>${action('close', 'Отмена')}<button class="solid" type="submit">Включить</button></footer>
+  </form>`)
+  const form = $('#factorConfirm')
+  form.onsubmit = async event => {
+    event.preventDefault()
+    const submit = form.querySelector('[type=submit]')
+    submit.disabled = true
+    confirmingFactor = true
+    for (const close of panel.querySelectorAll('[data-act=close]')) close.disabled = true
+    try {
+      const {recoveryCodes} = await request('mfa/confirm', {code:form.elements.code.value})
+      mfaEnabled = true
+      openModal(panel, cap(panel, 'Второй фактор включён') + `<div class="formBody">
+        <p>Сохраните эти резервные коды в менеджере паролей. Каждый работает один раз. После закрытия окна список будет недоступен.</p>
+        <ul class="factorCodes">${recoveryCodes.map(code=>`<li><code>${h(code)}</code></li>`).join('')}</ul>
+      </div><footer>${action('close', 'Готово', null, 'solid')}</footer>`)
+    } catch (error) {
+      if (!handleExpired(error)) showError(form.querySelector('.formError'), error.message)
+    } finally {
+      confirmingFactor = false
+      submit.disabled = false
+      for (const close of panel.querySelectorAll('[data-act=close]')) close.disabled = false
+    }
+  }
+}
+
+panel.addEventListener('cancel', event => {
+  if (confirmingFactor) event.preventDefault()
+})
+panel.addEventListener('close', () => {
+  if (!panel.open && panel.querySelector('#factorSetup, #factorConfirm, .factorCodes')) panel.replaceChildren()
+})
 
 async function logout() {
   try {
@@ -891,6 +1002,9 @@ document.addEventListener('click', (event) => {
       break
     case 'account':
       account()
+      break
+    case 'factor':
+      setupFactor()
       break
     case 'logout':
       if (dirty()) confirmIt('Выйти из редактора?', 'Несохранённые правки будут сброшены.', 'Выйти', logout)

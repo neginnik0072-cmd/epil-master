@@ -3,6 +3,8 @@ name: Verify Epil_master for VPS
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,10 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm
@@ -31,6 +33,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix server --ignore-scripts
       - run: npm ci --prefix cms --ignore-scripts
+      - run: npm audit --audit-level=high
+      - run: npm audit --prefix cms --audit-level=high
+      - run: npm audit --prefix server --audit-level=high
       - run: node --test server/app.test.js
       - run: npm run build
       - run: node --check cms/ui/app.js
