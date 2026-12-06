@@ -1,0 +1,11 @@
+[Unit]
+Description=Poll GitHub main for Epil_master releases
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=3s
+Unit=epil-master-update.service
+
+[Install]
+WantedBy=timers.target

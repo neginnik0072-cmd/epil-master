@@ -1,0 +1,19 @@
+[Unit]
+Description=Check verified Epil_master main and publish only the site and quiz
+After=network-online.target docker.service
+ConditionPathExists=!/srv/epil-master/deploy/paused
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/epil-master
+ExecStart=/usr/bin/python3 -I -B /srv/epil-master/deploy/update.py
+Environment=GIT_TERMINAL_PROMPT=0
+EnvironmentFile=-/srv/epil-master/deploy/site.env
+TimeoutStartSec=12min
+UMask=0022
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/epil-master

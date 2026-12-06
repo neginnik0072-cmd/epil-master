@@ -23,6 +23,17 @@ SITE_URL=https://example.com/ npm run build
 
 Замените `example.com` на домен студии. Сборка создаст в `dist/` файлы сайта, `sitemap.xml` и `robots.txt`. Адрес домена также используется для `canonical`, ссылок на изображения в Open Graph и разметки обоих филиалов. Обычный `npm run build` без `SITE_URL` подходит для локальной проверки.
 
+## Автопубликация на VPS
+
+Отправка в `main` запускает [проверки перед публикацией](.github/workflows/verify.yml). После успешной проверки последнего коммита VPS сам забирает исходники из публичного GitHub. Интервал опроса — около минуты. GitHub Pages остаётся отдельным предпросмотром. Для VPS не нужны секреты GitHub Actions или входящий SSH-доступ из GitHub.
+
+- [Опубликованная версия](https://152.228.121.198/version.json) содержит полный SHA. На сервере его также показывает `readlink /srv/epil-master/published/current`.
+- Новая версия собирается в изолированном контейнере. Переключение файлов происходит заменой ссылки `published/current`. Если проверка главной страницы, версии или квиза не проходит, возвращается предыдущая версия. Для отмены уже опубликованных изменений используйте `git revert` и отправьте исправление в `main`.
+- Сервис квиза пересобирается только при изменении `server/app.js`, `server/package*.json` или `src/quiz-model.js`. При ошибке возвращается предыдущий образ. Данные заявок и пароль хранятся отдельно. Автоматического отката изменений схемы базы данных нет.
+- Журнал публикации — `journalctl -u epil-master-update.service -n 50`. Проверка таймера — `systemctl list-timers epil-master-update.timer`. Для паузы создайте файл `/srv/epil-master/deploy/paused`, для возобновления уберите его. После исправления ошибки в GitHub Actions можно повторно запустить проверки для текущего коммита.
+- Скрипты и файлы systemd из `deploy/` установлены вручную в `/srv/epil-master/deploy`. Они не заменяются при публикации. Изменения `server/compose.yaml`, `server/Dockerfile` или `.dockerignore` блокируют новую публикацию до ручной сверки и установки на VPS. После подключения домена задайте `SITE_URL` в `/srv/epil-master/deploy/site.env` и согласуйте его с настройками обработчика.
+- Проверки локально — `npm ci`, `npm ci --prefix server`, `node --test server/app.test.js`, `npm run build`, `python3 deploy/validate.py dist`, `python3 -B -m unittest discover -s deploy`.
+
 ## Где что править
 
 | Что | Где |
@@ -41,7 +52,7 @@ SITE_URL=https://example.com/ npm run build
 
 Прямая ссылка на тест заканчивается на `/#quiz`. Правила и варианты ответов лежат в `src/quiz-model.js`, интерфейс в `src/quiz.js` и `src/quiz.css`. Для проверки обработчика на Node 24 выполните `npm ci --prefix server` и `node --test server/app.test.js`. Тест использует базу в памяти и подменяет отправку писем.
 
-На VPS проект `epil-master` запускается из `/srv/epil-master/quiz-service` командой `docker compose -f server/compose.yaml up -d --build`. Контейнер `epil-web` отдаёт файлы из `/srv/epil-master/www` (только чтение), а `epil-quiz` обрабатывает заявки. Обновляйте модель одновременно с сайтом. При замене каталога www целиком пересоздайте только epil-web, чтобы Docker подключил новый каталог. Сеть `ingress-epil` создана отдельно и не удаляется при остановке проекта.
+На VPS проект `epil-master` запускается из `/srv/epil-master/quiz-service` командой `docker compose -f server/compose.yaml up -d --build`. Контейнер `epil-web` отдаёт файлы из `/srv/epil-master/published/current` (только чтение), а `epil-quiz` обрабатывает заявки. Обновляйте модель одновременно с сайтом. Сеть `ingress-epil` создана отдельно и не удаляется при остановке проекта.
 
 Общий HTTPS обслуживает отдельный проект `/srv/vps-ingress`. Маршрут сайта хранится в `routes/epil.caddy`. Для смены домена обновите SITE_ORIGIN у обработчика, SITE_URL при сборке, маршрут, правила индексации и QR-код. После изменения маршрута из каталога шлюза выполните `docker compose exec -T gateway caddy validate --config /etc/caddy/Caddyfile`, затем `docker compose exec -T gateway caddy reload --config /etc/caddy/Caddyfile`. Обновление сайта и квиза не требует изменений в проекте календаря. На GitHub Pages обработчик отсутствует.
 
