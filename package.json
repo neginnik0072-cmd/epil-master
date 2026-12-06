@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prototype:admin": "cd prototype/admin && npm exec --yes --package=node@24.22.3 -- node launch.js",
     "build": "vite build",
     "build:preview": "vite build --mode preview",
     "preview": "vite preview"
