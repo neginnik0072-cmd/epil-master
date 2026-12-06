@@ -1,5 +1,6 @@
 """Installed manually on the VPS. Never execute host scripts from a downloaded revision."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,11 @@ ORIGIN = os.getenv('SITE_URL') or 'https://152.228.121.198'
 COMPOSE = ['docker', 'compose', '-p', 'epil-master', '-f', str(APP / 'server/compose.yaml')]
 BACKEND = ['server/app.js', 'server/package.json', 'server/package-lock.json', 'src/quiz-model.js']
 IMAGE = 'epil-master-epil-quiz'
+CMS = ['cms/' + name for name in (
+    'server.js', 'render.js', 'seed.js', 'questions.js', 'package.json', 'package-lock.json',
+    'ui/app.js', 'ui/admin.css', 'ui/index.html')]
+CMS_IMAGE = 'epil-master-cms'
+
 CURL = ['curl', '-fsS', '--max-time', '20', '--proto', '=https']
 
 
@@ -79,7 +85,8 @@ def build(work, sha):
     run(*CURL, '--max-filesize', '67108864', '-o', archive,
         f'https://codeload.github.com/{REPO}/tar.gz/{sha}')
     unpack(archive, src)
-    for path in ['server/compose.yaml', 'server/Dockerfile', '.dockerignore']:
+    for path in ['server/compose.yaml', 'server/Dockerfile', '.dockerignore', 'server/Site.caddy',
+                 'cms/Dockerfile', 'cms/.dockerignore', 'cms/db.js', 'cms/init.js']:
         if (src / path).read_bytes() != (APP / path).read_bytes():
             raise RuntimeError(f'Infrastructure change requires manual review: {path}')
     # Two unprivileged containers. Only npm install has network access.
@@ -115,8 +122,16 @@ def switch(name):
 def check():
     # A deliberately invalid form probes the endpoint without creating a lead.
     html = (LIVE / 'current/index.html').read_bytes()
-    if run(*CURL, ORIGIN.rstrip('/')+'/', stdout=subprocess.PIPE).stdout != html:
-        raise RuntimeError('Unexpected public index')
+    # The editor renders published text on top of the immutable release template.
+    response = run(*CURL, '-i', ORIGIN.rstrip('/')+'/', stdout=subprocess.PIPE).stdout
+    headers, _, page = response.partition(b'\r\n\r\n')
+    marker_header = b'x-epil-template: ' + hashlib.sha256(html).hexdigest().encode()
+    if marker_header not in headers.lower().splitlines() or b'<main' not in page or b'</html>' not in page:
+        raise RuntimeError('CMS is not serving the selected template')
+    status = output('curl', '-sS', '--max-time', '8', '-o', '/dev/null', '-w', '%{http_code}',
+                    ORIGIN.rstrip('/')+'/admin/api/state')
+    if status != '401':
+        raise RuntimeError(f'CMS access check failed: {status}')
     marker = LIVE / 'current/version.json'
     if marker.exists() and json.loads(output(*CURL, ORIGIN.rstrip('/')+'/version.json')) != json.loads(marker.read_text()):
         raise RuntimeError('Unexpected public version')
@@ -128,18 +143,18 @@ def check():
 
 
 def healthy():
-    for attempt in range(5):
+    for attempt in range(10):
         try:
             check()
             return
         except (RuntimeError, subprocess.CalledProcessError):
-            if attempt == 4:
+            if attempt == 9:
                 raise
             time.sleep(2)
 
 
-def copy_backend(source, dest):
-    for rel in BACKEND:
+def copy_backend(source, dest, paths=BACKEND):
+    for rel in paths:
         (dest / rel).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(source / rel, dest / rel)
 
@@ -148,10 +163,15 @@ def start_quiz():
     run(*COMPOSE, 'up', '-d', '--no-deps', '--no-build', '--force-recreate', '-t', '5', 'epil-quiz')
 
 
+def start_cms():
+    run(*COMPOSE, 'up', '-d', '--no-deps', '--no-build', '--force-recreate', '-t', '8', 'epil-cms')
+
+
 def publish(sha, src, dist, backup):
     old = (LIVE / 'current').readlink().name
     target = LIVE / sha
     changed = any((src / p).read_bytes() != (APP / p).read_bytes() for p in BACKEND)
+    cms_changed = any((src / p).read_bytes() != (APP / p).read_bytes() for p in CMS)
     if target.exists():
         shutil.rmtree(target)
     dist.rename(target)
@@ -159,8 +179,16 @@ def publish(sha, src, dist, backup):
         copy_backend(APP, backup)
         run('docker', 'tag', output('docker', 'inspect', '-f', '{{.Image}}', 'epil-master-epil-quiz-1'),
             IMAGE+':previous')
+    if cms_changed:
+        copy_backend(APP, backup, CMS)
+        run('docker', 'tag', output('docker', 'inspect', '-f', '{{.Image}}', 'epil-master-epil-cms-1'),
+            CMS_IMAGE+':previous')
     restarted = False
+    cms_restarted = False
     try:
+        if cms_changed:
+            copy_backend(src, APP, CMS)
+            run(*COMPOSE, 'build', 'epil-cms')
         if changed:
             copy_backend(src, APP)
             run(*COMPOSE, 'build', 'epil-quiz')
@@ -169,10 +197,18 @@ def publish(sha, src, dist, backup):
         if changed:
             restarted = True
             start_quiz()
+        if cms_changed:
+            cms_restarted = True
+            start_cms()
         switch(sha)
         healthy()
     except BaseException:
         switch(old)
+        if cms_changed:
+            copy_backend(backup, APP, CMS)
+            run('docker', 'tag', CMS_IMAGE+':previous', CMS_IMAGE+':local')
+            if cms_restarted:
+                start_cms()
         if changed:
             copy_backend(backup, APP)
             run('docker', 'tag', IMAGE+':previous', IMAGE+':latest')
@@ -181,7 +217,7 @@ def publish(sha, src, dist, backup):
         healthy()
         print('Rolled back to', old, flush=True)
         raise
-    print('Published', sha, 'quiz updated:', changed, flush=True)
+    print('Published', sha, 'quiz updated:', changed, 'CMS updated:', cms_changed, flush=True)
     for path in LIVE.iterdir():
         if re.fullmatch('[0-9a-f]{40}', path.name) and path.name not in (sha, old):
             shutil.rmtree(path)

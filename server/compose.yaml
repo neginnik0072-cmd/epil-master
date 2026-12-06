@@ -2,7 +2,7 @@ name: epil-master
 services:
   epil-web:
     image: caddy:2.10-alpine
-    command: ["caddy", "file-server", "--root", "/site/current", "--listen", ":8080"]
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile"]
     user: "1000:1000"
     cap_add: [NET_BIND_SERVICE]
     tmpfs: ["/data:uid=1000,gid=1000,mode=0700,size=8m"]
@@ -13,7 +13,33 @@ services:
     mem_limit: 96m
     volumes:
       - /srv/epil-master/published:/site:ro
-    networks: [ingress]
+      - ./Site.caddy:/etc/caddy/Caddyfile:ro
+    networks: [ingress, editor]
+  epil-cms:
+    build:
+      context: ../cms
+    image: epil-master-cms:local
+    user: "1000:1000"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    tmpfs: ["/tmp:uid=1000,gid=1000,mode=0700,size=48m"]
+    mem_limit: 448m
+    cpus: 0.8
+    pids_limit: 120
+    environment:
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://152.228.121.198}
+      SITE_DIR: /site/current
+      CMS_DATA: /data
+      BIND: 0.0.0.0
+      NODE_ENV: production
+      PAYLOAD_TELEMETRY_DISABLED: "1"
+    volumes:
+      - /srv/epil-master/published:/site:ro
+      - /srv/epil-master/cms-data:/data
+    networks: [editor]
   epil-quiz:
     build:
       context: ..
@@ -29,6 +55,8 @@ services:
       - /srv/epil-master/secrets:/run/secrets:ro
     networks: [ingress]
 networks:
+  editor:
+    internal: true
   ingress:
     external: true
     name: ingress-epil

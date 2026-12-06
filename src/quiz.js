@@ -1,15 +1,37 @@
 import './quiz.css';
 import { questions, recommend, consentVersion } from './quiz-model.js';
 
-export function initQuiz(lenis) {
+const defaultTitle = 'Какой способ удаления волос подойдёт именно вам?';
+const defaultTitleMarkup = 'Какой способ удаления&nbsp;волос подойдёт <em>именно&nbsp;вам?</em>';
+const defaultPhone = '+7 982 917-52-58';
+const escapeHTML = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+const hasText = (value) => typeof value === 'string' && value.trim();
+
+export function initQuiz(lenis, { quiz, phone, preview = false } = {}) {
   const dialog = document.querySelector('.quiz');
   const stage = dialog.querySelector('.quiz-stage');
-  const count = questions.length;
+  const introTitle = hasText(quiz?.title) && quiz.title !== defaultTitle ? quiz.title : null;
+  const studioPhone = hasText(phone) ? phone : defaultPhone;
+  const displayedQuestions = questions.map(([title, choices], i) => {
+    const item = quiz?.items?.[i];
+    const entries = Object.entries(choices);
+    const lines = typeof item?.options === 'string' ? item.options.split('\n') : [];
+    const labels = lines.length === entries.length && lines.every(hasText) ? lines : null;
+    return {
+      title: hasText(item?.title) ? item.title : title,
+      options: Object.fromEntries(entries.map(([key, text], n) => [key, labels?.[n] ?? text])),
+    };
+  });
+  const count = displayedQuestions.length;
   let answers, step, requestId;
 
+  const bannerTitle = document.querySelector('.quiz-banner h3');
+  if (introTitle && bannerTitle) bannerTitle.textContent = introTitle;
+
   function screen(label, title, body) {
-    stage.innerHTML = `${label ? `<p class="quiz-label">${label}</p>` : ''}
-      <h2 id="quiz-title" tabindex="-1">${title}</h2>${body}`;
+    stage.innerHTML = `${label ? `<p class="quiz-label">${escapeHTML(label)}</p>` : ''}
+      <h2 id="quiz-title" tabindex="-1">${title === null ? defaultTitleMarkup : escapeHTML(title)}</h2>${body}`;
     dialog.scrollTop = 0;
     stage.querySelector('h2').focus({ preventScroll: true });
   }
@@ -18,8 +40,8 @@ export function initQuiz(lenis) {
   }
   function start() {
     answers = [];
-    requestId = crypto.randomUUID();
-    screen(null, 'Какой способ удаления&nbsp;волос подойдёт <em>именно&nbsp;вам?</em>', `
+    if (!preview) requestId = crypto.randomUUID();
+    screen(null, introTitle, `
       <p class="quiz-intro">Подберём метод с&nbsp;учётом цвета&nbsp;волос, оттенка&nbsp;кожи и&nbsp;ваших целей.</p>
       <button class="btn" type="button">Начать тест <span aria-hidden="true">→</span></button>
       <p class="note">Результат сразу, без&nbsp;регистрации и&nbsp;телефона</p>`);
@@ -27,13 +49,13 @@ export function initQuiz(lenis) {
   }
   function question(i) {
     step = i;
-    const [title, choices] = questions[i];
+    const { title, options } = displayedQuestions[i];
     screen(`Вопрос ${i+1} из ${count}`, title, `
-      <div class="quiz-progress" aria-hidden="true">${questions.map((_, n) => `<i class="${n<=i?'lit':''}"></i>`).join('')}</div>
+      <div class="quiz-progress" aria-hidden="true">${displayedQuestions.map((_, n) => `<i class="${n<=i?'lit':''}"></i>`).join('')}</div>
       <form>
         <div class="quiz-options ${i===0?'zones':''}" role="radiogroup" aria-labelledby="quiz-title">
-          ${Object.entries(choices).map(([key, text]) => `<label>
-            <input type="radio" name="answer" value="${key}" required ${answers[i]===key?'checked':''}><span>${text}</span>
+          ${Object.entries(options).map(([key, text]) => `<label>
+            <input type="radio" name="answer" value="${escapeHTML(key)}" required ${answers[i]===key?'checked':''}><span>${escapeHTML(text)}</span>
           </label>`).join('')}
         </div>
         <div class="quiz-actions">
@@ -56,11 +78,11 @@ export function initQuiz(lenis) {
   function result() {
     const r = recommend(answers);
     screen('Ваша рекомендация', r.method, `
-      <p class="quiz-zone">Зона · ${questions[0][1][answers[0]]}</p>
+      <p class="quiz-zone">Зона · ${escapeHTML(displayedQuestions[0].options[answers[0]])}</p>
       <div class="quiz-copy">
-        <p>${r.why}</p>
-        <p><strong>Чего ожидать</strong> ${r.effect}</p>
-        <p class="quiz-hint"><strong>Ваш следующий шаг</strong> ${r.extra} ${r.zoneNote}</p>
+        <p>${escapeHTML(r.why)}</p>
+        <p><strong>Чего ожидать</strong> ${escapeHTML(r.effect)}</p>
+        <p class="quiz-hint"><strong>Ваш следующий шаг</strong> ${escapeHTML(r.extra)} ${escapeHTML(r.zoneNote)}</p>
         <p class="note">Это предварительная рекомендация. Мастер уточнит противопоказания, фототип и наличие загара, а для лазера подберёт аппарат и параметры.</p>
       </div>
       <button class="btn">Записаться на консультацию</button>
@@ -70,6 +92,13 @@ export function initQuiz(lenis) {
     action('.btn', contact);
   }
   function contact() {
+    if (preview) {
+      screen('Консультация · Epil_master', 'Как с вами связаться?', `
+        <p>В предпросмотре отправка заявок отключена.</p>
+        <button type="button" class="quiz-back">← К рекомендации</button>`);
+      action('.quiz-back', result);
+      return;
+    }
     screen('Консультация · Epil_master', 'Как с вами связаться?', `
       <p>Администратор получит ваши ответы и рекомендацию, перезвонит и поможет выбрать время.</p>
       <form class="quiz-contact">
@@ -119,7 +148,8 @@ export function initQuiz(lenis) {
       } catch (err) {
         for (const field of form.elements) field.disabled = false;
         submit.textContent = 'Повторить отправку';
-        form.querySelector('[role=alert]').textContent = (err.message.startsWith('Слишком') ? err.message : 'Не удалось подтвердить отправку. Попробуйте ещё раз.') + ' Телефон студии +7 982 917-52-58.';
+        const message = err.message.startsWith('Слишком') ? err.message : 'Не удалось подтвердить отправку. Попробуйте ещё раз.';
+        form.querySelector('[role=alert]').textContent = `${message} Телефон студии ${studioPhone}.`;
       }
     };
   }
@@ -138,6 +168,6 @@ export function initQuiz(lenis) {
     answers = [];
     if (location.hash === '#quiz') history.replaceState(null, '', location.pathname + location.search);
   });
-  if (location.hash === '#quiz') open();
+  if (!preview && location.hash === '#quiz') open();
   return open;
 }

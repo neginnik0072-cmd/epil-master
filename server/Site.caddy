@@ -1,0 +1,38 @@
+{
+    admin off
+    auto_https off
+    persist_config off
+}
+:8080 {
+    root * /site/current
+    @editor path /admin /admin/* /photos/*
+    handle @editor {
+        request_body {
+            max_size 13MB
+        }
+        reverse_proxy epil-cms:4328 {
+            header_up X-Epil-Address {http.request.header.X-Forwarded-For}
+        }
+    }
+    @front path / /index.html
+    handle @front {
+        reverse_proxy epil-cms:4328
+    }
+    handle {
+        file_server
+    }
+    handle_errors {
+        @offline {
+            path / /index.html
+            expression {err.status_code} >= 500
+        }
+        handle @offline {
+            header Cache-Control "no-store"
+            rewrite * /index.html
+            file_server {
+                status 200
+            }
+        }
+        respond "Not found" {err.status_code}
+    }
+}

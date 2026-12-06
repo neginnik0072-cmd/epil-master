@@ -27,14 +27,15 @@ class DeployTests(TestCase):
                 (live / 'current').symlink_to(old)
                 dist.mkdir()
                 for directory in [app, src]:
-                    for name in update.BACKEND:
+                    for name in update.BACKEND + update.CMS:
                         p = directory / name
                         p.parent.mkdir(exist_ok=True, parents=True)
                         p.write_text('new' if directory == src and changed else 'old')
                 checks = mock.Mock(side_effect=[RuntimeError('probe failed'), None] if fail else [None])
                 start = mock.Mock()
+                start_editor = mock.Mock()
                 with mock.patch.multiple(update, LIVE=live, APP=app, DEPLOY=base, healthy=checks,
-                                         head=lambda: new, run=mock.Mock(), output=mock.Mock(), start_quiz=start):
+                                         head=lambda: new, run=mock.Mock(), output=mock.Mock(), start_quiz=start, start_cms=start_editor):
                     if fail:
                         with self.assertRaisesRegex(RuntimeError, 'probe failed'):
                             update.publish(new, src, dist, base / 'backup')
@@ -42,4 +43,6 @@ class DeployTests(TestCase):
                         update.publish(new, src, dist, base / 'backup')
                 self.assertEqual((live / 'current').readlink().name, old if fail else new)
                 self.assertEqual((app / 'server/app.js').read_text(), 'new' if changed and not fail else 'old')
+                self.assertEqual(start_editor.call_count, start.call_count)
+                self.assertEqual((app / 'cms/server.js').read_text(), 'new' if changed and not fail else 'old')
                 self.assertEqual(start.call_count, (2 if fail else 1) if changed else 0)

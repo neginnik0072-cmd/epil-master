@@ -27,9 +27,13 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             server/package-lock.json
+            cms/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm ci --prefix server --ignore-scripts
+      - run: npm ci --prefix cms --ignore-scripts
       - run: node --test server/app.test.js
       - run: npm run build
+      - run: node --check cms/ui/app.js
+      - run: node --test cms/*.test.js
       - run: python3 deploy/validate.py dist
       - run: python3 -m unittest discover -s deploy -p 'test_*.py'

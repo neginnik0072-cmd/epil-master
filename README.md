@@ -4,6 +4,12 @@
 
 Стек: **Vite + чистый JavaScript + GSAP (ScrollTrigger, Flip) + Lenis**. Шрифты (Cormorant, Onest, JetBrains Mono) встроены в сборку — без Google Fonts.
 
+## Редактор сайта
+
+Для изменения контента используйте [панель владельца](https://152.228.121.198/admin). Выберите раздел, примените изменения, сохраните черновик и проверьте его через «Просмотр». Только «Опубликовать» меняет рабочую страницу. Инструкция по доступу, восстановлению версий и хранению файлов — [cms/README.md](cms/README.md).
+
+Панель реализована на Payload CMS с SQLite, без CRM. Веб-сервис Epil_master передаёт редактору запросы на главную, /admin и загруженные фотографии. Если редактор временно недоступен, для главной используется статический шаблон последней сборки. Данные панели и медиа расположены отдельно от Git в /srv/epil-master/cms-data. Не загружайте туда ключи для входа в почту, файлы заявок, данные клиентов и файлы инициализации.
+
 ## Запуск локально
 
 ```bash
@@ -29,12 +35,12 @@ SITE_URL=https://example.com/ npm run build
 
 - [Опубликованная версия](https://152.228.121.198/version.json) содержит полный SHA. На сервере его также показывает `readlink /srv/epil-master/published/current`.
 - Новая версия собирается в изолированном контейнере. Переключение файлов происходит заменой ссылки `published/current`. Если проверка главной страницы, версии или квиза не проходит, возвращается предыдущая версия. Для отмены уже опубликованных изменений используйте `git revert` и отправьте исправление в `main`.
-- Сервис квиза пересобирается только при изменении `server/app.js`, `server/package*.json` или `src/quiz-model.js`. При ошибке возвращается предыдущий образ. Данные заявок и пароль хранятся отдельно. Автоматического отката изменений схемы базы данных нет.
+- Редактор пересобирается при изменении перечисленных в deploy/update.py файлов CMS. Сервис квиза пересобирается только при изменении `server/app.js`, `server/package*.json` или `src/quiz-model.js`. При ошибке возвращается предыдущий образ. Данные заявок и пароль хранятся отдельно. Автоматического отката изменений схемы базы данных нет.
 - Журнал публикации — `journalctl -u epil-master-update.service -n 50`. Проверка таймера — `systemctl list-timers epil-master-update.timer`. Для паузы создайте файл `/srv/epil-master/deploy/paused`, для возобновления уберите его. После исправления ошибки в GitHub Actions можно повторно запустить проверки для текущего коммита.
-- Скрипты и файлы systemd из `deploy/` установлены вручную в `/srv/epil-master/deploy`. Они не заменяются при публикации. Изменения `server/compose.yaml`, `server/Dockerfile` или `.dockerignore` блокируют новую публикацию до ручной сверки и установки на VPS. После подключения домена задайте `SITE_URL` в `/srv/epil-master/deploy/site.env` и согласуйте его с настройками обработчика.
-- Проверки локально — `npm ci`, `npm ci --prefix server`, `node --test server/app.test.js`, `npm run build`, `python3 deploy/validate.py dist`, `python3 -B -m unittest discover -s deploy`.
+- Скрипты и файлы systemd из `deploy/` установлены вручную в `/srv/epil-master/deploy`. Они не заменяются при публикации. Изменения `server/compose.yaml`, `server/Site.caddy`, Dockerfile, .dockerignore, cms/db.js или cms/init.js блокируют новую публикацию до ручной сверки и установки на VPS. После подключения домена задайте `SITE_URL` в `/srv/epil-master/deploy/site.env` и согласуйте его с настройками обработчика.
+- Проверки локально — `npm ci`, `npm ci --prefix server`, `node --test server/app.test.js`, `npm run build`, `npm ci --prefix cms --ignore-scripts`, `node --test cms/*.test.js`, `python3 deploy/validate.py dist`, `python3 -B -m unittest discover -s deploy`.
 
-## Где что править
+## Где находится исходная вёрстка
 
 | Что | Где |
 |---|---|
