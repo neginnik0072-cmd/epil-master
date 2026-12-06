@@ -6,6 +6,7 @@ import sharp from 'sharp'
 import { connect, dbdir, media, site } from './db.js'
 import { validate, render, digest } from './render.js'
 import { openMfa } from './mfa.js'
+import { openAudit } from './audit.js'
 
 const origin = new URL(process.env.SITE_ORIGIN || 'http://127.0.0.1:4328').origin
 const secure = origin.startsWith('https:')
@@ -23,6 +24,7 @@ setInterval(() => {
 }, 60000).unref()
 const cms = await connect()
 const mfa = await openMfa(dbdir)
+const audit = await openAudit(dbdir)
 // Daily local recovery point before the first editorial write. Uploads are immutable.
 async function recoveryPoint() {
   const dir = join(dbdir, 'backups')
@@ -162,6 +164,10 @@ async function handle(req, res) {
   const session = sessions.get(sid)
   const auth = session?.expires > Date.now()
   if (get) {
+    if (path === '/admin/api/audit') {
+      if (!auth) return msg(res, 401, expired)
+      return json({ events: audit.latest() })
+    }
     if (path === '/admin/api/state') {
       if (!auth) return msg(res, 401, expired)
       return json({
@@ -204,14 +210,17 @@ async function handle(req, res) {
   const raw = Buffer.concat(chunks)
   const body = upload ? null : JSON.parse(raw.toString() || '{}')
   if (path === '/admin/api/login') {
-    if (!(await authenticate(body.email, body.password)))
+    if (!(await authenticate(body.email, body.password))) {
+      audit.add('login_denied')
       return msg(res, 401, 'Проверьте почту и пароль. После нескольких ошибок вход блокируется на 10 минут.')
+    }
     if (mfa.enabled()) {
       const challenge = randomBytes(32).toString('hex')
       challenges.set(challenge, { expires: Date.now() + 5 * 60000, attempts: 0 })
       return json({ challenge })
     }
     signIn(res, sid)
+    audit.add('login_ok')
     return json({ ok: true })
   }
   if (path === '/admin/api/login-factor') {
@@ -219,6 +228,7 @@ async function handle(req, res) {
     if (!challenge || challenge.expires <= Date.now()) return msg(res, 401, 'Время входа истекло. Введите пароль снова.')
     challenge.attempts++
     if (!mfa.verify(body.code)) {
+      audit.add('login_denied')
       if (challenge.attempts >= 5) {
         challenges.delete(body.challenge)
         return msg(res, 401, 'Попытки исчерпаны. Введите пароль снова.')
@@ -227,6 +237,7 @@ async function handle(req, res) {
     }
     challenges.delete(body.challenge)
     signIn(res, sid)
+    audit.add('login_ok')
     return json({ ok: true })
   }
   if (sessions.get(sid)?.expires <= Date.now() || !sessions.has(sid)) return msg(res, 401, expired)
@@ -305,6 +316,7 @@ async function handle(req, res) {
         id: owner.id,
         data: { email: body.email.trim().toLowerCase(), password: body.password },
       })
+      audit.add('password_changed')
       sessions.clear()
       challenges.clear()
       credentials(res, '')
@@ -332,6 +344,7 @@ async function handle(req, res) {
     if (rev.published) {
       live = rev
       cache = undefined
+      audit.add('published', rev.id)
     }
     return json(rev)
   } finally {

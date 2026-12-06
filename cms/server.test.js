@@ -77,6 +77,7 @@ test(
     }
     const state = () => get('/admin/api/state').then((r) => r.json())
     assert.equal((await get('/admin/api/state')).status, 401)
+    assert.equal((await get('/admin/api/audit')).status, 401)
     assert.equal((await api('save')).status, 401)
     assert.equal((await api('login', credentials, 'https://other.example')).status, 403)
     assert.equal((await api('login', { ...credentials, password: 'wrong' })).status, 401)
@@ -120,6 +121,14 @@ test(
       200,
     )
     assert.equal(await (await get('/')).text(), original)
+    const journalResponse = await get('/admin/api/audit')
+    assert.equal(journalResponse.status, 200)
+    const {events} = await journalResponse.json()
+    assert.ok(events.some(event=>event.kind==='login_denied'))
+    assert.ok(events.some(event=>event.kind==='login_ok'))
+    assert.ok(events.some(event=>event.kind==='password_changed'))
+    assert.equal(events.filter(event=>event.kind==='published').length,2)
+    assert.ok(events.every(event=>Object.keys(event).sort().join(',')==='created,kind,revision'))
     assert.equal((await fetch(origin + photo.url)).status, 404)
     const beforeEnrollment = cookie
     const setupResponse = await api('mfa/setup', { currentPassword: credentials.password })
