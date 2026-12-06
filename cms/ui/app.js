@@ -278,7 +278,7 @@ function sidebar() {
     <nav aria-label="Редактор сайта">
       <p class="micro">Содержание</p>${nav(['home', 'masters', 'prices', 'studio', 'results', 'promo', 'faq'])}
       <p class="micro">Настройки</p>${nav(['quiz', 'contacts', 'seo', 'history', 'audit'])}
-      ${action('factor', 'Двухфакторный вход', 'shield-check')}
+      ${action('factor', 'Двухфакторный вход', 'shield-check', '')}
     </nav>
     <div class="identity">
       <div class="accountLabel"><small>Владелец</small><span title="${h(email)}">${h(email)}</span></div>

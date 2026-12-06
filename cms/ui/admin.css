@@ -205,6 +205,7 @@ aside nav {
 }
 aside nav button {
   justify-content: flex-start;
+  text-align: left;
   gap: 13px;
   color: #e3ebe5;
   font-size: 14px;
