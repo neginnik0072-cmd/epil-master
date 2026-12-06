@@ -474,6 +474,7 @@ body.menu-open { overflow: hidden; }
 .studio__photo {
   position: relative;
   grid-column: span 4;
+  min-height: 240px;
   overflow: hidden;
   border-radius: var(--r);
   background: var(--sage);
@@ -923,7 +924,7 @@ a.ccell__v:hover, .ccell__m:hover { color: var(--spark); }
 @media (max-width: 720px) {
   body { font-size: 16px; }
   .studio__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .studio__photo { grid-column: auto; aspect-ratio: 3 / 4; }
+  .studio__photo { grid-column: auto; aspect-ratio: 3 / 4; min-height: 0; }
   .studio__photo--team, .studio__photo--statue { grid-column: 1 / -1; aspect-ratio: 1; }
   .studio__photo--statue img { object-position: 50% 35%; }
   .nav { gap: 10px; }
