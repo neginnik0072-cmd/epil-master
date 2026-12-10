@@ -53,6 +53,7 @@ test('Обновляет заголовки, FAQ, SEO и публичную ко
   const $ = publish((content) => {
     Object.assign(locate(content, 'hero'), { title: 'Обновлённый первый экран', caption: 'Студия',
       description: textWithTags, button: 'Выбрать время', price: '1 200 ₽' })
+    locate(content, 'method').title = textWithTags
     const faq = locate(content, 'faq')
     faq.items.splice(1, 0, { title: textWithTags, description: `${textWithTags}\nВторой абзац`, myth: true })
     content.seo.title = textWithTags
@@ -65,6 +66,7 @@ test('Обновляет заголовки, FAQ, SEO и публичную ко
   assert.equal($('.hero__eyebrow').text(), 'Студия')
   assert.equal($('.hero__lead').text(), textWithTags)
   assert.equal($('.hero__lead mark').length, 0)
+  assert.equal($('#method .label').text(), textWithTags)
   assert.equal($('.manifesto__text mark').text(), 'любого цвета')
   assert.equal($('.hero__cta a').first().text().trim(), 'Выбрать время')
   assert.equal($('.hero__cta a').first().find('svg').length, 1)

@@ -315,7 +315,7 @@ export function render(html, content, base, preview = false) {
     }
     if (same(section, old) || required.includes(key)) continue
     if (section.title !== old.title) {
-      if (key === 'method') node.find('.label').html('<b>01</b> ' + esc(section.title))
+      if (key === 'method') node.find('.label').text(section.title)
       else if (key === 'promo') node.prepend('<h2 class="h3">' + esc(section.title) + '</h2>')
       else node.find('h2').first().text(section.title)
     }
