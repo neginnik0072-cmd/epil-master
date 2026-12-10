@@ -30,7 +30,7 @@ services:
     cpus: 0.8
     pids_limit: 120
     environment:
-      SITE_ORIGIN: ${SITE_ORIGIN:-https://152.228.121.198}
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://epilmaster.ru}
       SITE_DIR: /site/current
       CMS_DATA: /data
       BIND: 0.0.0.0
@@ -50,6 +50,8 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 160m
     pids_limit: 60
+    environment:
+      SITE_ORIGIN: ${SITE_ORIGIN:-https://epilmaster.ru}
     volumes:
       - /srv/epil-master/leads:/data
       - /srv/epil-master/secrets:/run/secrets:ro
