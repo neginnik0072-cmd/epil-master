@@ -44,7 +44,8 @@ function readContent() {
 }
 const { quiz, phone, preview: isPreview } = readContent();
 const preview = isPreview === true;
-try { initMetrika({ preview }); } catch { /* Analytics must not interrupt the site. */ }
+let cookieNotice;
+try { cookieNotice = initMetrika({ preview }); } catch { /* Analytics must not interrupt the site. */ }
 if (preview) {
   $$('a[href]:not([href^="#"])').forEach((a) => {
     a.removeAttribute('href');
@@ -74,7 +75,7 @@ const goTo = (target) => {
 const threads = initThreads($('.hero__threads'), { reduced });
 const introState = { v: 0 };
 
-const openQuiz = initQuiz(lenis, { quiz, phone, preview });
+const openQuiz = initQuiz(lenis, { quiz, phone, preview, cookieNotice });
 const autoQuiz = !preview && quiz?.auto !== false && (!location.hash || location.hash === '#top');
 
 /* ---------------- preloader + intro ---------------- */
@@ -83,7 +84,7 @@ function intro() {
   function finishPreloader() {
     if (pre && !pre.isConnected) return;
     pre?.remove();
-    if (autoQuiz && (!location.hash || location.hash === '#top')) openQuiz();
+    if (autoQuiz && cookieNotice?.hidden !== false && (!location.hash || location.hash === '#top')) openQuiz();
   }
   if (preview || reduced || !pre) {
     finishPreloader();
