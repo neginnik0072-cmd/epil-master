@@ -1,4 +1,5 @@
 import './quiz.css';
+import { reachGoal } from './metrika.js';
 import { questions, recommend, consentVersion } from './quiz-model.js';
 
 const defaultTitle = 'Какой способ удаления волос подойдёт именно вам?';
@@ -45,7 +46,7 @@ export function initQuiz(lenis, { quiz, phone, preview = false } = {}) {
       <p class="quiz-intro">Подберём метод с&nbsp;учётом цвета&nbsp;волос, оттенка&nbsp;кожи и&nbsp;ваших целей.</p>
       <button class="btn" type="button">Начать тест <span aria-hidden="true">→</span></button>
       <p class="note">Результат сразу, без&nbsp;регистрации и&nbsp;телефона</p>`);
-    action('.btn', () => question(0));
+    action('.btn', () => { if (!preview) reachGoal('quiz_start'); question(0); });
   }
   function question(i) {
     step = i;
@@ -142,6 +143,7 @@ export function initQuiz(lenis, { quiz, phone, preview = false } = {}) {
           body:JSON.stringify(payload), signal:AbortSignal.timeout(15000) });
         if (res.status === 429) throw Error('Слишком много попыток. Попробуйте позже.');
         if (!res.ok || !(await res.json()).ok) throw Error();
+        if (!preview) reachGoal('quiz_success');
         if (!form.isConnected) return;
         screen('Epil_master', 'Заявка принята', `<p>Администратор свяжется с вами по указанному номеру, чтобы согласовать консультацию.</p><button class="btn">Закрыть</button>`);
         action('.btn', () => dialog.close());

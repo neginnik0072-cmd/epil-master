@@ -5,8 +5,10 @@
 }
 :8080 {
     root * /site/current
-    @publicHTML path / /index.html /privacy.html /consent.html
-    header @publicHTML Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
+    @legalHTML path /privacy.html /consent.html
+    header @legalHTML Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self'"
+    @homeHTML path / /index.html
+    header @homeHTML Content-Security-Policy "default-src 'self'; script-src 'self' https://mc.yandex.ru https://yastatic.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc.yandex.ru https://yastatic.net; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://mc.yandex.ru https://yastatic.net wss://mc.yandex.ru"
     handle /healthz/mail {
         reverse_proxy epil-quiz:8080
     }

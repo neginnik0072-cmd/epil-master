@@ -5,6 +5,7 @@ import '@fontsource-variable/jetbrains-mono/wght.css';
 import 'lenis/dist/lenis.css';
 import './style.css';
 import { initQuiz } from './quiz.js';
+import { initMetrika } from './metrika.js';
 
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -43,6 +44,7 @@ function readContent() {
 }
 const { quiz, phone, preview: isPreview } = readContent();
 const preview = isPreview === true;
+try { initMetrika({ preview }); } catch { /* Analytics must not interrupt the site. */ }
 if (preview) {
   $$('a[href]:not([href^="#"])').forEach((a) => {
     a.removeAttribute('href');
