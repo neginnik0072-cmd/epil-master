@@ -87,7 +87,8 @@ function linkGoal(event) {
 
 export function initMetrika({ preview = false } = {}) {
   if (preview || location.origin !== origin || !['/', '/index.html'].includes(location.pathname)) return;
-  if (document.getElementById('epil-analytics-notice')) return;
+  const existingPanel = document.getElementById('epil-analytics-notice');
+  if (existingPanel) return existingPanel;
   window[disableKey] = true;
   const panel = document.createElement('aside');
   panel.id = 'epil-analytics-notice';
@@ -114,6 +115,7 @@ export function initMetrika({ preview = false } = {}) {
     const wasActive = active;
     saveChoice(value);
     panel.hidden = true;
+    panel.closest('dialog')?.querySelector('#quiz-title')?.focus();
     if (value === 'accept') {
       try { loadCounter(); } catch { /* The website works without analytics. */ }
     } else {
@@ -135,4 +137,5 @@ export function initMetrika({ preview = false } = {}) {
   if (choice === 'accept') {
     try { loadCounter(); } catch { /* The website works without analytics. */ }
   }
+  return panel;
 }

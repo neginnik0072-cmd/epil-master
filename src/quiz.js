@@ -9,7 +9,7 @@ const escapeHTML = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const hasText = (value) => typeof value === 'string' && value.trim();
 
-export function initQuiz(lenis, { quiz, phone, preview = false } = {}) {
+export function initQuiz(lenis, { quiz, phone, preview = false, cookieNotice } = {}) {
   const dialog = document.querySelector('.quiz');
   const stage = dialog.querySelector('.quiz-stage');
   const introTitle = hasText(quiz?.title) && quiz.title !== defaultTitle ? quiz.title : null;
@@ -157,6 +157,8 @@ export function initQuiz(lenis, { quiz, phone, preview = false } = {}) {
   }
   function open() {
     if (dialog.open) return;
+    // The modal makes controls outside it inert, including the cookie notice.
+    if (cookieNotice?.hidden === false) stage.before(cookieNotice);
     dialog.showModal();
     lenis?.stop();
     start();
@@ -166,6 +168,7 @@ export function initQuiz(lenis, { quiz, phone, preview = false } = {}) {
     else open();
   });
   dialog.addEventListener('close', () => {
+    if (cookieNotice && dialog.contains(cookieNotice)) document.body.append(cookieNotice);
     stage.replaceChildren();
     answers = [];
     if (location.hash === '#quiz') history.replaceState(null, '', location.pathname + location.search);
